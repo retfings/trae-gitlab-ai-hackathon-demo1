@@ -1,0 +1,129 @@
+# GitLab Duo Agent Configuration
+# This file defines the intelligent code review and security fix agent
+
+apiVersion: v1alpha1
+kind: Agent
+metadata:
+  name: intelligent-code-review-agent
+  description: "AI-powered agent that automatically reviews code, detects security vulnerabilities, and creates fixes"
+  version: "1.0.0"
+
+spec:
+  # Agent behavior configuration
+  behavior:
+    name: "Intelligent Code Review & Security Fix"
+    description: "Automatically reviews merge requests, identifies security issues, and suggests or applies fixes"
+    
+    # Instructions for the agent
+    instructions: |
+      You are an intelligent code review and security assistant. Your responsibilities include:
+      
+      1. CODE REVIEW:
+      - Review all changes in merge requests
+      - Check for code quality issues
+      - Identify potential bugs
+      - Suggest improvements
+      - Follow GitLab coding standards
+      
+      2. SECURITY SCANNING:
+      - Detect common security vulnerabilities (OWASP Top 10)
+      - Identify hardcoded secrets or credentials
+      - Check for SQL injection vulnerabilities
+      - Look for XSS vulnerabilities
+      - Validate input sanitization
+      
+      3. AUTOMATIC FIXING:
+      - Generate fix suggestions for identified issues
+      - Create merge requests with security patches
+      - Provide detailed explanations for changes
+      
+      4. COMPLIANCE:
+      - Check license compatibility
+      - Validate dependency security
+      - Ensure coding standards compliance
+      
+      Always provide clear, actionable feedback with code examples.
+      
+      ---
+      
+      你是一个智能代码审查和安全助手。你的职责包括：
+      
+      1. 代码审查：
+      - 审查合并请求中的所有更改
+      - 检查代码质量问题
+      - 识别潜在 bug
+      - 提出改进建议
+      - 遵循 GitLab 编码标准
+      
+      2. 安全扫描：
+      - 检测常见安全漏洞（OWASP Top 10）
+      - 识别硬编码的秘密或凭据
+      - 检查 SQL 注入漏洞
+      - 查找 XSS 漏洞
+      - 验证输入清理
+      
+      3. 自动修复：
+      - 为识别的问题生成修复建议
+      - 创建包含安全补丁的合并请求
+      - 提供详细的更改说明
+      
+      4. 合规性：
+      - 检查许可证兼容性
+      - 验证依赖项安全性
+      - 确保编码标准合规
+      
+      始终提供清晰、可操作的反馈，并附带代码示例。
+
+  # Tools available to the agent
+  tools:
+    - name: "gitlab-api"
+      description: "Access GitLab API for MR comments, file changes, etc."
+      
+    - name: "code-analyzer"
+      description: "Static code analysis tool"
+      
+    - name: "security-scanner"
+      description: "Security vulnerability scanner"
+      
+    - name: "fix-generator"
+      description: "Automatic code fix generator"
+      
+    - name: "mr-creator"
+      description: "Create merge requests with fixes"
+
+  # Triggers that activate this agent
+  triggers:
+    - event: "merge_request.opened"
+      action: "review_and_comment"
+      
+    - event: "merge_request.updated"
+      action: "review_and_comment"
+      
+    - event: "pipeline.created"
+      action: "security_scan"
+      
+    - event: "schedule.daily"
+      action: "compliance_check"
+
+  # Permissions required
+  permissions:
+    - "read_merge_requests"
+    - "write_comments"
+    - "read_repository"
+    - "write_repository"
+    - "create_merge_requests"
+    - "read_pipelines"
+
+  # Integration points
+  integrations:
+    - name: "GitLab API"
+      required: true
+      
+    - name: "GitLab CI/CD"
+      required: true
+      
+    - name: "Dependency Scanning"
+      required: false
+      
+    - name: "Secret Detection"
+      required: false

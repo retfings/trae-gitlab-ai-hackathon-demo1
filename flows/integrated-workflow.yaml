@@ -1,0 +1,256 @@
+# GitLab Flow Configuration - Integrated Security Workflow
+# GitLab Flow 配置 - 集成安全工作流
+
+apiVersion: v1alpha1
+kind: Flow
+metadata:
+  name: integrated-security-workflow
+  description: "Automated code review, security scanning, and compliance checking workflow"
+  descriptionEn: "自动化代码审查、安全扫描和合规性检查工作流"
+  version: "1.0.0"
+
+spec:
+  # Flow triggers
+  # Flow 触发器
+  triggers:
+    - name: "merge_request_opened"
+      event: "merge_request.opened"
+      description: "Triggered when a new MR is opened"
+      descriptionEn: "当新的 MR 被打开时触发"
+      
+    - name: "merge_request_updated"
+      event: "merge_request.updated"
+      description: "Triggered when MR is updated"
+      descriptionEn: "当 MR 被更新时触发"
+      
+    - name: "pipeline_created"
+      event: "pipeline.created"
+      description: "Triggered when a pipeline is created"
+      descriptionEn: "当创建流水线时触发"
+      
+    - name: "schedule_daily"
+      event: "schedule.daily"
+      schedule: "0 2 * * *"  # Daily at 2 AM
+      description: "Daily scheduled compliance check"
+      descriptionEn: "每日定时合规性检查"
+
+  # Agent orchestration
+  # 代理编排
+  agents:
+    - name: "code_review_agent"
+      agent: "intelligent-code-review-agent"
+      priority: 1
+      timeout: 300  # 5 minutes
+      # Conditions for execution
+      # 执行条件
+      conditions:
+        - event: "merge_request.opened"
+        - event: "merge_request.updated"
+      # Input parameters
+      # 输入参数
+      inputs:
+        maxCommentsPerMR: 10
+        severityThreshold: "low"
+        autoComment: true
+      # Output handling
+      # 输出处理
+      outputs:
+        onSuccess: "post_review_comments"
+        onFailure: "log_error"
+        
+    - name: "security_fix_agent"
+      agent: "security-fix-agent"
+      priority: 2
+      timeout: 600  # 10 minutes
+      conditions:
+        - event: "merge_request.opened"
+        - event: "merge_request.updated"
+        - event: "pipeline.created"
+      inputs:
+        autoFixEnabled: true
+        createMRForFixes: true
+        severityThreshold: "medium"
+      outputs:
+        onVulnerabilitiesFound: "create_security_mr"
+        onNoVulnerabilities: "continue"
+        
+    - name: "compliance_agent"
+      agent: "compliance-agent"
+      priority: 3
+      timeout: 300
+      conditions:
+        - event: "merge_request.opened"
+        - event: "schedule.daily"
+      inputs:
+        projectLicense: "MIT"
+        failOnHighRisk: true
+        generateReport: true
+      outputs:
+        onComplianceFail: "create_compliance_issue"
+        onCompliancePass: "continue"
+        
+    - name: "deployment_validation_agent"
+      agent: "deployment-validation-agent"
+      priority: 4
+      timeout: 600
+      conditions:
+        - event: "pipeline.created"
+        - stage: "pre-deployment"
+      inputs:
+        runTests: true
+        runPerformanceTests: true
+        minCoverage: 80
+      outputs:
+        onValidationPass: "approve_deployment"
+        onValidationFail: "block_deployment"
+
+  # Workflow steps
+  # 工作流步骤
+  steps:
+    - name: "initial_review"
+      description: "Initial code review and quality check"
+      descriptionEn: "初始代码审查和质量检查"
+      agent: "code_review_agent"
+      onError: "notify_and_continue"
+      
+    - name: "security_scan"
+      description: "Security vulnerability scanning"
+      descriptionEn: "安全漏洞扫描"
+      agent: "security_fix_agent"
+      dependsOn: ["initial_review"]
+      onError: "notify_and_block"
+      
+    - name: "compliance_check"
+      description: "License and dependency compliance"
+      descriptionEn: "许可证和依赖项合规性"
+      agent: "compliance_agent"
+      dependsOn: ["security_scan"]
+      onError: "notify_and_continue"
+      
+    - name: "deployment_validation"
+      description: "Pre-deployment validation"
+      descriptionEn: "部署前验证"
+      agent: "deployment_validation_agent"
+      dependsOn: ["compliance_check"]
+      onError: "notify_and_block"
+      
+    - name: "final_approval"
+      description: "Final approval based on all checks"
+      descriptionEn: "基于所有检查的最终审批"
+      type: "gate"
+      dependsOn: ["deployment_validation"]
+      conditions:
+        - allPreviousStepsSuccess: true
+        - noCriticalVulnerabilities: true
+        - complianceStatus: "pass"
+
+  # Actions
+  # 动作
+  actions:
+    - name: "post_review_comments"
+      type: "gitlab_comment"
+      target: "merge_request"
+      template: "code_review_summary"
+      
+    - name: "create_security_mr"
+      type: "gitlab_mr"
+      target: "repository"
+      template: "security_fix_mr"
+      autoAssign: "security-team"
+      
+    - name: "create_compliance_issue"
+      type: "gitlab_issue"
+      target: "project"
+      template: "compliance_report"
+      labels: ["compliance", "security"]
+      
+    - name: "notify_and_continue"
+      type: "notification"
+      channels: ["slack", "email"]
+      severity: "warning"
+      blockFlow: false
+      
+    - name: "notify_and_block"
+      type: "notification"
+      channels: ["slack", "email"]
+      severity: "error"
+      blockFlow: true
+      
+    - name: "log_error"
+      type: "logging"
+      level: "error"
+      destination: "gitlab_logs"
+      
+    - name: "approve_deployment"
+      type: "gitlab_approval"
+      target: "deployment"
+      autoApprove: true
+      
+    - name: "block_deployment"
+      type: "gitlab_approval"
+      target: "deployment"
+      autoApprove: false
+      reason: "Deployment validation failed"
+
+  # Notifications
+  # 通知
+  notifications:
+    defaultChannels:
+      - type: "slack"
+        webhook: "${SLACK_WEBHOOK_URL}"
+      - type: "email"
+        recipients: ["team@example.com"]
+    
+    events:
+      - trigger: "security_vulnerability_found"
+        severity: "critical"
+        channels: ["slack", "email"]
+        template: "critical_security_alert"
+        
+      - trigger: "compliance_check_failed"
+        severity: "high"
+        channels: ["slack", "email"]
+        template: "compliance_failure_alert"
+        
+      - trigger: "all_checks_passed"
+        severity: "info"
+        channels: ["slack"]
+        template: "success_notification"
+
+  # Error handling
+  # 错误处理
+  errorHandling:
+    retryPolicy:
+      maxRetries: 3
+      retryDelay: 30  # seconds
+      backoffMultiplier: 2
+      
+    fallbackActions:
+      - trigger: "agent_timeout"
+        action: "notify_and_continue"
+      - trigger: "api_failure"
+        action: "log_error"
+        
+  # Metrics and monitoring
+  # 指标和监控
+  monitoring:
+    enabled: true
+    metrics:
+      - name: "review_duration"
+        type: "histogram"
+        description: "Time taken for code review"
+      - name: "vulnerabilities_found"
+        type: "counter"
+        description: "Number of vulnerabilities detected"
+      - name: "compliance_rate"
+        type: "gauge"
+        description: "Percentage of compliant dependencies"
+        
+    alerts:
+      - name: "high_vulnerability_count"
+        condition: "vulnerabilities_found > 10"
+        severity: "critical"
+        
+      - name: "low_compliance_rate"
+        condition: "compliance_rate < 80"
+        severity: "warning"
